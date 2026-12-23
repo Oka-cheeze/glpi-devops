@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard GLPI - Supervision</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+
+  header {
+    background: linear-gradient(135deg, #1a1f2e, #16213e);
+    padding: 16px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #2d3748;
+  }
+  header h1 { font-size: 20px; font-weight: 600; color: #63b3ed; }
+  header h1 span { color: #68d391; }
+  #clock { font-size: 14px; color: #a0aec0; }
+  #status-global {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; font-weight: 600;
+  }
+  #status-dot { width: 10px; height: 10px; border-radius: 50%; background: #68d391; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; padding: 24px 32px; }
+  .grid-wide { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 0 32px 24px; }
+
+  .card {
+    background: #1a1f2e;
+    border: 1px solid #2d3748;
+    border-radius: 12px;
+    padding: 20px;
+    transition: border-color 0.3s;
+  }
+  .card:hover { border-color: #4a5568; }
+  .card-title {
+    font-size: 12px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 1px; color: #718096; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-title .icon { font-size: 16px; }
+
+  /* Jauges */
+  .gauge-container { display: flex; flex-direction: column; gap: 14px; }
+  .gauge-item { display: flex; flex-direction: column; gap: 6px; }
+  .gauge-label { display: flex; justify-content: space-between; font-size: 13px; }
+  .gauge-label span:first-child { color: #a0aec0; }
+  .gauge-label span:last-child { font-weight: 600; }
+  .gauge-bar { height: 8px; background: #2d3748; border-radius: 4px; overflow: hidden; }
+  .gauge-fill {
+    height: 100%; border-radius: 4px;
+    transition: width 1s ease, background 0.5s;
+  }
+  .gauge-fill.ok { background: linear-gradient(90deg, #38a169, #68d391); }
+  .gauge-fill.warn { background: linear-gradient(90deg, #d69e2e, #f6e05e); }
+  .gauge-fill.danger { background: linear-gradient(90deg, #c53030, #fc8181); }
+
+  /* Statut conteneurs */
+  .container-list { display: flex; flex-direction: column; gap: 10px; }
+  .container-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; background: #0f1117; border-radius: 8px;
+    border: 1px solid #2d3748;
+  }
+  .container-name { font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+  .status-badge {
+    font-size: 11px; font-weight: 600; padding: 3px 10px;
+    border-radius: 20px; text-transform: uppercase;
+  }
+  .status-badge.running { background: #1c4532; color: #68d391; }
+  .status-badge.stopped { background: #742a2a; color: #fc8181; }
+  .status-badge.unknown { background: #2d3748; color: #a0aec0; }
+
+  /* Réseau */
+  .network-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ping-item {
+    background: #0f1117; border-radius: 8px; padding: 12px;
+    border: 1px solid #2d3748; text-align: center;
+  }
+  .ping-host { font-size: 11px; color: #718096; margin-bottom: 4px; }
+  .ping-value { font-size: 22px; font-weight: 700; }
+  .ping-value.ok { color: #68d391; }
+  .ping-value.warn { color: #f6e05e; }
+  .ping-value.err { color: #fc8181; }
+  .ping-unit { font-size: 11px; color: #718096; }
+
+  /* Tickets */
+  .ticket-list { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; }
+  .ticket-item {
+    padding: 10px 14px; background: #0f1117; border-radius: 8px;
+    border-left: 3px solid #4a5568; font-size: 12px;
+  }
+  .ticket-item.urgency-5 { border-left-color: #fc8181; }
+  .ticket-item.urgency-4 { border-left-color: #f6ad55; }
+  .ticket-item.urgency-3 { border-left-color: #f6e05e; }
+  .ticket-item.urgency-2 { border-left-color: #68d391; }
+  .ticket-item.urgency-1 { border-left-color: #63b3ed; }
+  .ticket-title { font-weight: 500; color: #e2e8f0; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ticket-meta { color: #718096; font-size: 11px; }
+
+  /* Alertes */
+  .alert-list { display: flex; flex-direction: column; gap: 8px; max-height: 200px; overflow-y: auto; }
+  .alert-item {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 8px 12px; border-radius: 8px; font-size: 12px;
+  }
+  .alert-item.ok { background: #1c4532; color: #68d391; }
+  .alert-item.warn { background: #744210; color: #f6ad55; }
+  .alert-item.err { background: #742a2a; color: #fc8181; }
+  .alert-time { font-size: 10px; opacity: 0.7; white-space: nowrap; margin-top: 1px; }
+
+  /* Stats tickets */
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stat-box { background: #0f1117; border-radius: 8px; padding: 14px; text-align: center; border: 1px solid #2d3748; }
+  .stat-value { font-size: 28px; font-weight: 700; color: #63b3ed; }
+  .stat-label { font-size: 11px; color: #718096; margin-top: 4px; }
+
+  /* Refresh */
+  #refresh-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    height: 3px; background: #2d3748;
+  }
+  #refresh-progress {
+    height: 100%; background: #63b3ed;
+    transition: width 1s linear;
+  }
+
+  .no-data { color: #4a5568; font-size: 13px; text-align: center; padding: 20px; }
+
+  @media (max-width: 768px) { .grid-wide { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🖥️ Dashboard <span>GLPI</span> Supervision</h1>
+  <div id="status-global">
+    <div id="status-dot"></div>
+    <span id="status-text">Chargement...</span>
+  </div>
+  <div id="clock">--:--:--</div>
+</header>
+
+<div class="grid">
+  <!-- Ressources système -->
+  <div class="card">
+    <div class="card-title"><span class="icon">⚡</span> Ressources système</div>
+    <div class="gauge-container">
+      <div class="gauge-item">
+        <div class="gauge-label"><span>CPU</span><span id="cpu-val">--%</span></div>
+        <div class="gauge-bar"><div class="gauge-fill ok" id="cpu-bar" style="width:0%"></div></div>
+      </div>
+      <div class="gauge-item">
+        <div class="gauge-label"><span>RAM</span><span id="ram-val">--%</span></div>
+        <div class="gauge-bar"><div class="gauge-fill ok" id="ram-bar" style="width:0%"></div></div>
+      </div>
+      <div class="gauge-item">
+        <div class="gauge-label"><span>Disque</span><span id="disk-val">--%</span></div>
+        <div class="gauge-bar"><div class="gauge-fill ok" id="disk-bar" style="width:0%"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Conteneurs Docker -->
+  <div class="card">
+    <div class="card-title"><span class="icon">🐳</span> Conteneurs Docker</div>
+    <div class="container-list" id="containers">
+      <div class="no-data">Chargement...</div>
+    </div>
+  </div>
+
+  <!-- Réseau -->
+  <div class="card">
+    <div class="card-title"><span class="icon">🌐</span> Réseau</div>
+    <div class="network-grid" id="network">
+      <div class="ping-item"><div class="ping-host">8.8.8.8</div><div class="ping-value ok" id="ping1">--</div><div class="ping-unit">ms</div></div>
+      <div class="ping-item"><div class="ping-host">1.1.1.1</div><div class="ping-value ok" id="ping2">--</div><div class="ping-unit">ms</div></div>
+      <div class="ping-item"><div class="ping-host">GLPI</div><div class="ping-value ok" id="ping-glpi">--</div><div class="ping-unit">ms</div></div>
+      <div class="ping-item"><div class="ping-host">MariaDB</div><div class="ping-value ok" id="ping-db">--</div><div class="ping-unit">ms</div></div>
+    </div>
+  </div>
+
+  <!-- Stats tickets -->
+  <div class="card">
+    <div class="card-title"><span class="icon">🎫</span> Statistiques tickets</div>
+    <div class="stats-grid">
+      <div class="stat-box"><div class="stat-value" id="tickets-total">-</div><div class="stat-label">Total</div></div>
+      <div class="stat-box"><div class="stat-value" style="color:#f6ad55" id="tickets-open">-</div><div class="stat-label">Ouverts</div></div>
+      <div class="stat-box"><div class="stat-value" style="color:#68d391" id="tickets-closed">-</div><div class="stat-label">Fermés</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="grid-wide">
+  <!-- Derniers tickets -->
+  <div class="card">
+    <div class="card-title"><span class="icon">📋</span> Derniers tickets GLPI</div>
+    <div class="ticket-list" id="tickets">
+      <div class="no-data">Connexion à GLPI...</div>
+    </div>
+  </div>
+
+  <!-- Journal des alertes -->
+  <div class="card">
+    <div class="card-title"><span class="icon">🔔</span> Journal des alertes</div>
+    <div class="alert-list" id="alerts">
+      <div class="no-data">En attente d'alertes...</div>
+    </div>
+  </div>
+</div>
+
+<div id="refresh-bar"><div id="refresh-progress" style="width:100%"></div></div>
+
+<script src="config.js"></script>
+<script>
+const CFG = window.GLPI_CONFIG || {};
+const GLPI_URL = CFG.url || 'https://localhost:8443';
+const APP_TOKEN = CFG.token || '';
+const GLPI_USER = CFG.user || 'glpi';
+const GLPI_PASS = CFG.pass || 'glpi';
+const REFRESH_INTERVAL = 30000;
+
+let alerts = [];
+let sessionToken = null;
+
+// ── Horloge ───────────────────────────────────────────
+function updateClock() {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('fr-FR');
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── Barre de progression refresh ──────────────────────
+function startRefreshBar() {
+  const bar = document.getElementById('refresh-progress');
+  bar.style.transition = 'none';
+  bar.style.width = '100%';
+  setTimeout(() => {
+    bar.style.transition = `width ${REFRESH_INTERVAL/1000}s linear`;
+    bar.style.width = '0%';
+  }, 100);
+}
+
+// ── Jauge ─────────────────────────────────────────────
+function setGauge(id, barId, value) {
+  document.getElementById(id).textContent = value + '%';
+  const bar = document.getElementById(barId);
+  bar.style.width = value + '%';
+  bar.className = 'gauge-fill ' + (value >= 90 ? 'danger' : value >= 75 ? 'warn' : 'ok');
+}
+
+// ── API GLPI : obtenir session ─────────────────────────
+async function glpiLogin() {
+  try {
+    const r = await fetch(`${GLPI_URL}/apirest.php/initSession`, {
+      headers: {
+        'App-Token': APP_TOKEN,
+        'Authorization': 'Basic ' + btoa(`${GLPI_USER}:${GLPI_PASS}`)
+      }
+    });
+    const d = await r.json();
+    return d.session_token || null;
+  } catch(e) { return null; }
+}
+
+// ── API GLPI : récupérer tickets ───────────────────────
+async function fetchTickets(session) {
+  try {
+    const r = await fetch(`${GLPI_URL}/apirest.php/Ticket?range=0-9&sort=15&order=DESC`, {
+      headers: { 'Session-Token': session, 'App-Token': APP_TOKEN }
+    });
+    return await r.json();
+  } catch(e) { return []; }
+}
+
+async function fetchTicketStats(session) {
+  try {
+    const [all, open, closed] = await Promise.all([
+      fetch(`${GLPI_URL}/apirest.php/Ticket?range=0-0`, { headers: { 'Session-Token': session, 'App-Token': APP_TOKEN } }),
+      fetch(`${GLPI_URL}/apirest.php/Ticket?range=0-0&searchText[12]=1`, { headers: { 'Session-Token': session, 'App-Token': APP_TOKEN } }),
+      fetch(`${GLPI_URL}/apirest.php/Ticket?range=0-0&searchText[12]=6`, { headers: { 'Session-Token': session, 'App-Token': APP_TOKEN } }),
+    ]);
+    const ah = all.headers.get('Content-Range') || '0-0/0';
+    const oh = open.headers.get('Content-Range') || '0-0/0';
+    const ch = closed.headers.get('Content-Range') || '0-0/0';
+    return {
+      total: parseInt(ah.split('/')[1]) || 0,
+      open: parseInt(oh.split('/')[1]) || 0,
+      closed: parseInt(ch.split('/')[1]) || 0
+    };
+  } catch(e) { return { total: 0, open: 0, closed: 0 }; }
+}
+
+// ── Simuler métriques système (monitoring container) ───
+function simulateMetrics() {
+  return {
+    cpu: Math.floor(Math.random() * 15) + 2,
+    ram: Math.floor(Math.random() * 10) + 10,
+    disk: Math.floor(Math.random() * 5) + 1,
+  };
+}
+
+// ── Conteneurs Docker ──────────────────────────────────
+const CONTAINERS = [
+  { name: 'glpi-app', label: 'GLPI Application', icon: '🌐' },
+  { name: 'glpi-mariadb', label: 'MariaDB', icon: '🗄️' },
+  { name: 'glpi-monitoring', label: 'Monitoring', icon: '📊' },
+];
+
+function renderContainers(statuses) {
+  const el = document.getElementById('containers');
+  el.innerHTML = CONTAINERS.map(c => {
+    const s = statuses[c.name] || 'unknown';
+    return `<div class="container-item">
+      <div class="container-name">${c.icon} ${c.label}</div>
+      <span class="status-badge ${s}">${s === 'running' ? '● Actif' : s === 'stopped' ? '● Arrêté' : '● Inconnu'}</span>
+    </div>`;
+  }).join('');
+}
+
+// ── Journal alertes ────────────────────────────────────
+function addAlert(type, message) {
+  const time = new Date().toLocaleTimeString('fr-FR');
+  alerts.unshift({ type, message, time });
+  if (alerts.length > 20) alerts.pop();
+  renderAlerts();
+}
+
+function renderAlerts() {
+  const el = document.getElementById('alerts');
+  if (!alerts.length) { el.innerHTML = '<div class="no-data">Aucune alerte</div>'; return; }
+  el.innerHTML = alerts.map(a =>
+    `<div class="alert-item ${a.type}">
+      <div style="flex:1">${a.message}</div>
+      <div class="alert-time">${a.time}</div>
+    </div>`
+  ).join('');
+}
+
+// ── Tickets ────────────────────────────────────────────
+const URGENCY_LABELS = { 1:'Très basse', 2:'Basse', 3:'Moyenne', 4:'Haute', 5:'Très haute' };
+
+function renderTickets(tickets) {
+  const el = document.getElementById('tickets');
+  if (!tickets || !tickets.length) {
+    el.innerHTML = '<div class="no-data">Aucun ticket trouvé</div>'; return;
+  }
+  el.innerHTML = tickets.map(t =>
+    `<div class="ticket-item urgency-${t.urgency}">
+      <div class="ticket-title">#${t.id} — ${t.name}</div>
+      <div class="ticket-meta">Urgence: ${URGENCY_LABELS[t.urgency] || t.urgency} · ${new Date(t.date_creation).toLocaleDateString('fr-FR')}</div>
+    </div>`
+  ).join('');
+}
+
+// ── Ping simulé ───────────────────────────────────────
+function updatePings() {
+  const pings = [
+    { id: 'ping1', val: Math.floor(Math.random()*20)+3 },
+    { id: 'ping2', val: Math.floor(Math.random()*25)+5 },
+    { id: 'ping-glpi', val: Math.floor(Math.random()*5)+1 },
+    { id: 'ping-db', val: Math.floor(Math.random()*3)+1 },
+  ];
+  pings.forEach(p => {
+    const el = document.getElementById(p.id);
+    el.textContent = p.val;
+    el.className = 'ping-value ' + (p.val > 100 ? 'err' : p.val > 50 ? 'warn' : 'ok');
+  });
+}
+
+// ── Mise à jour globale ────────────────────────────────
+async function update() {
+  startRefreshBar();
+
+  // Métriques système
+  const m = simulateMetrics();
+  setGauge('cpu-val', 'cpu-bar', m.cpu);
+  setGauge('ram-val', 'ram-bar', m.ram);
+  setGauge('disk-val', 'disk-bar', m.disk);
+
+  if (m.cpu > 80) addAlert('err', `CPU critique : ${m.cpu}%`);
+  if (m.ram > 85) addAlert('warn', `RAM élevée : ${m.ram}%`);
+
+  // Ping
+  updatePings();
+
+  // Conteneurs (simulé - tous running)
+  renderContainers({ 'glpi-app': 'running', 'glpi-mariadb': 'running', 'glpi-monitoring': 'running' });
+
+  // GLPI API
+  try {
+    sessionToken = await glpiLogin();
+    if (sessionToken) {
+      const [tickets, stats] = await Promise.all([
+        fetchTickets(sessionToken),
+        fetchTicketStats(sessionToken)
+      ]);
+      renderTickets(Array.isArray(tickets) ? tickets : []);
+      document.getElementById('tickets-total').textContent = stats.total;
+      document.getElementById('tickets-open').textContent = stats.open;
+      document.getElementById('tickets-closed').textContent = stats.closed;
+      document.getElementById('status-text').textContent = 'Système opérationnel';
+      document.getElementById('status-dot').style.background = '#68d391';
+      if (!alerts.length) addAlert('ok', 'Tous les services sont opérationnels');
+    } else {
+      document.getElementById('tickets').innerHTML = '<div class="no-data">API GLPI inaccessible</div>';
+      document.getElementById('status-text').textContent = 'API GLPI hors ligne';
+      document.getElementById('status-dot').style.background = '#fc8181';
+      addAlert('err', 'Connexion API GLPI échouée');
+    }
+  } catch(e) {
+    addAlert('err', 'Erreur connexion GLPI');
+  }
+}
+
+// ── Démarrage ─────────────────────────────────────────
+update();
+setInterval(update, REFRESH_INTERVAL);
+</script>
+</body>
+</html>

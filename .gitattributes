@@ -1,0 +1,6 @@
+# Force des fins de ligne LF : indispensable pour les scripts executes dans les conteneurs Linux
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.bat text eol=crlf
+*.docx binary

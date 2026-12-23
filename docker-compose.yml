@@ -1,0 +1,140 @@
+# ============================================================
+#  Stack GLPI : GLPI + MariaDB + Monitoring + Dashboard + Netdata
+#  Usage : cp .env.example .env && bash scripts/generate_ssl.sh && docker compose up -d --build
+#  ATTENTION : ne jamais lancer "docker compose down -v" (supprime les donnees)
+# ============================================================
+services:
+
+  mariadb:
+    image: mariadb:11
+    container_name: glpi-mariadb
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Copiez .env.example vers .env}
+      MYSQL_DATABASE: ${DB_NAME:-glpidb}
+      MYSQL_USER: ${DB_USER:-glpiuser}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Copiez .env.example vers .env}
+    volumes:
+      - glpi-db:/var/lib/mysql
+    networks:
+      - glpi-network
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  glpi:
+    build:
+      context: ./glpi
+    image: glpi-devops/glpi:local
+    container_name: glpi-app
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+      - "8443:443"
+    environment:
+      GLPI_DB_HOST: mariadb
+      GLPI_DB_NAME: ${DB_NAME:-glpidb}
+      GLPI_DB_USER: ${DB_USER:-glpiuser}
+      GLPI_DB_PASS: ${DB_PASSWORD:?Copiez .env.example vers .env}
+    volumes:
+      - glpi-files:/var/www/html/glpi/files
+      - glpi-plugins:/var/www/html/glpi/plugins
+      - glpi-config:/etc/glpi
+      - glpi-logs:/var/log/glpi
+      - ./ssl/glpi.crt:/etc/ssl/glpi/glpi.crt:ro
+      - ./ssl/glpi.key:/etc/ssl/glpi/glpi.key:ro
+    networks:
+      - glpi-network
+    depends_on:
+      mariadb:
+        condition: service_healthy
+
+  monitoring:
+    build:
+      context: ./monitoring
+      dockerfile: Dockerfile.monitoring
+    image: glpi-devops/monitoring:local
+    container_name: glpi-monitoring
+    restart: unless-stopped
+    environment:
+      GLPI_URL: https://glpi
+      GLPI_USER: ${GLPI_USER:-glpi}
+      GLPI_PASS: ${GLPI_PASS:-glpi}
+      APP_TOKEN: ${APP_TOKEN:-}
+      SEUIL_CPU: ${SEUIL_CPU:-80}
+      SEUIL_RAM: ${SEUIL_RAM:-85}
+      SEUIL_DISQUE: ${SEUIL_DISQUE:-90}
+      NETDATA_URL: http://netdata:19999
+      GMAIL_FROM: ${GMAIL_FROM:-}
+      GMAIL_TO: ${GMAIL_TO:-}
+      GMAIL_PASS: ${GMAIL_PASS:-}
+      REPORT_DAY: ${REPORT_DAY:-1}
+      REPORT_HOUR: ${REPORT_HOUR:-8}
+      INVENTORY_NETWORK: ${INVENTORY_NETWORK:-192.168.1}
+    volumes:
+      - monitoring-logs:/var/log/monitoring
+    networks:
+      - glpi-network
+    depends_on:
+      - glpi
+      - netdata
+
+  netdata:
+    image: netdata/netdata:stable
+    container_name: glpi-netdata
+    restart: unless-stopped
+    ports:
+      - "19999:19999"
+    cap_add:
+      - SYS_PTRACE
+      - SYS_ADMIN
+    security_opt:
+      - apparmor:unconfined
+    volumes:
+      - netdata-config:/etc/netdata
+      - netdata-lib:/var/lib/netdata
+      - netdata-cache:/var/cache/netdata
+      - /etc/os-release:/host/etc/os-release:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      # Optionnel : noms des conteneurs dans Netdata. Donne un acces a l'API Docker
+      # (equivalent root sur l'hote) : a activer en connaissance de cause.
+      # - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - glpi-network
+
+  dashboard:
+    image: nginx:alpine
+    container_name: glpi-dashboard
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    environment:
+      GLPI_PUBLIC_URL: ${GLPI_PUBLIC_URL:-https://localhost:8443}
+      GLPI_USER: ${GLPI_USER:-glpi}
+      GLPI_PASS: ${GLPI_PASS:-glpi}
+      APP_TOKEN: ${APP_TOKEN:-}
+    volumes:
+      - ./dashboard/index.html:/usr/share/nginx/html/index.html:ro
+      - ./dashboard/gen-config.sh:/gen-config.sh:ro
+    # config.js est genere au demarrage a partir du .env (aucun secret dans le depot)
+    command: ["/bin/sh", "-c", "sh /gen-config.sh && exec nginx -g 'daemon off;'"]
+    networks:
+      - glpi-network
+
+volumes:
+  glpi-db:
+  glpi-files:
+  glpi-plugins:
+  glpi-config:
+  glpi-logs:
+  monitoring-logs:
+  netdata-config:
+  netdata-lib:
+  netdata-cache:
+
+networks:
+  glpi-network:
+    driver: bridge
